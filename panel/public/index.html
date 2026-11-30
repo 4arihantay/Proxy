@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1319">
+<meta name="color-scheme" content="dark">
+<title>ATProxy 4.0 — Multi-Gateway Proxy &amp; Web Filter Control Panel</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ================================================================ login -->
+<section id="login" class="login-wrap hidden" aria-label="Sign in">
+  <form id="loginForm" class="login" autocomplete="on">
+    <div class="brand" style="justify-content:center; margin-bottom:6px">
+      <div class="logo">ATP</div>
+      <div class="brand-text">
+        <strong>ATProxy 4.0</strong>
+        <span>Multi-Gateway Proxy &amp; Web Filter</span>
+      </div>
+    </div>
+    <div class="server-banner-chip" id="loginServerBadge">Loading proxy address…</div>
+    <div class="err" id="loginErr" role="alert" aria-live="assertive"></div>
+    <label for="password" class="sr-only">Panel password</label>
+    <input id="password" type="password" placeholder="Panel password" required autofocus autocomplete="current-password">
+    <button class="primary wide" id="loginBtn" type="submit">Sign in</button>
+  </form>
+</section>
+
+<section id="passwordChange" class="login-wrap hidden" aria-labelledby="passwordChangeTitle">
+  <form id="passwordChangeForm" class="login">
+    <div class="brand" style="justify-content:center; margin-bottom:6px">
+      <div class="logo">ATP</div>
+      <div class="brand-text">
+        <strong>ATProxy 4.0</strong>
+        <span>Multi-Gateway Proxy &amp; Web Filter</span>
+      </div>
+    </div>
+    <div class="server-banner-chip" id="pwServerBadge">Loading proxy address…</div>
+    <h1 id="passwordChangeTitle">Change your password</h1>
+    <p class="muted" id="passwordChangeHint">For security, set a new panel password before opening the control panel.</p>
+    <div class="kv">
+      <label class="k" for="forcedCurrentPassword">Current password</label>
+      <input id="forcedCurrentPassword" type="password" required autocomplete="current-password" aria-describedby="passwordChangeHint">
+    </div>
+    <div class="kv">
+      <label class="k" for="forcedNewPassword">New password</label>
+      <input id="forcedNewPassword" type="password" required minlength="8" autocomplete="new-password">
+    </div>
+    <div class="kv">
+      <label class="k" for="forcedConfirmPassword">Confirm new password</label>
+      <input id="forcedConfirmPassword" type="password" required minlength="8" autocomplete="new-password">
+    </div>
+    <div class="err" id="passwordChangeErr" role="alert" aria-live="assertive"></div>
+    <button class="primary wide" id="forcedPasswordBtn" type="submit">Change password &amp; continue</button>
+    <button class="ghost wide" id="passwordChangeLogout" type="button">Sign out</button>
+  </form>
+</section>
+
+<!-- ================================================================ shell -->
+<div id="shell" class="hidden" aria-hidden="true">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">ATP</div>
+      <div class="brand-text">
+        <strong>ATProxy <span id="versionLabel">4.0</span></strong>
+      </div>
+    </div>
+    <nav class="topnav" aria-label="Main">
+      <button type="button" class="navbtn active" data-view="dashboard" aria-current="page"><span class="ico" aria-hidden="true">◈</span><span>Dashboard</span></button>
+      <button type="button" class="navbtn" data-view="filters"><span class="ico" aria-hidden="true">⛨</span><span>Filters</span></button>
+      <button type="button" class="navbtn" data-view="accounts"><span class="ico" aria-hidden="true">👤</span><span>Accounts</span></button>
+      <button type="button" class="navbtn" data-view="settings"><span class="ico" aria-hidden="true">⚙</span><span>Settings</span></button>
+    </nav>
+    <div class="spacer"></div>
+    <div class="pill host-pill" id="serverHostPill" title="Proxy connection address">🖥 <span id="serverHostText">Reading listener settings…</span><span class="desktop-only" id="serverSocksText"></span></div>
+    <span class="network-badge" id="networkBadge" data-state="online">Online</span>
+    <div class="pill" id="enginePill"><span class="dot" id="engineDot"></span><span id="enginePillText">Checking…</span></div>
+    <button class="small ghost icon-btn" id="refreshBtn" type="button" title="Refresh now" aria-label="Refresh current view"><span aria-hidden="true">↻</span><span class="desktop-only"> Refresh</span></button>
+    <button class="small ghost" id="logoutBtn" type="button" title="Sign out">Sign out</button>
+  </header>
+
+  <main>
+    <div class="banner hidden" id="connectionBanner" role="status" aria-live="polite">
+      <span id="connectionMessage"></span>
+      <div class="spacer"></div>
+      <button type="button" class="small primary hidden" id="swUpdateBtn">Apply update</button>
+      <button type="button" class="small ghost" id="connectionDismiss" aria-label="Dismiss connection notice">×</button>
+    </div>
+    <div class="data-status hidden" id="dataStatus" data-state="ready" role="status" aria-live="off">Ready</div>
+    <div class="banner hidden" id="opsBanner" role="status" aria-live="polite">
+      <span id="opsMessage"></span>
+      <div class="spacer"></div>
+      <button type="button" class="small ghost" id="opsDismiss" aria-label="Dismiss notice">×</button>
+    </div>
+
+    <!-- ======================================================== dashboard -->
+    <section class="view" id="view-dashboard">
+      <div class="log" id="heroLog" role="status" aria-live="polite" hidden></div>
+
+      <div class="dash-tiles">
+        <button type="button" class="dash-tile" data-open-activity="active"><span class="num" id="tileActive">0</span><span class="lbl">Active</span></button>
+        <button type="button" class="dash-tile" data-open-activity="all"><span class="num" id="tileTotal">0</span><span class="lbl">Requests</span></button>
+        <button type="button" class="dash-tile is-red" data-open-activity="blocked"><span class="num" id="tileBlocked">0</span><span class="lbl">Blocked</span></button>
+        <button type="button" class="dash-tile" data-open-activity="allowed"><span class="num num-sm" id="tileBytesIn">0 B</span><span class="lbl">↓ Download</span></button>
+        <button type="button" class="dash-tile" data-open-activity="allowed"><span class="num num-sm" id="tileBytesOut">0 B</span><span class="lbl">↑ Upload</span></button>
+      </div>
+      <div class="hint" id="dashCounterWindow">Today — counters reset automatically at midnight</div>
+
+      <div class="card dash-activity">
+        <div class="card-head">
+          <h3>Activity</h3>
+          <div class="spacer"></div>
+          <div class="kebab-wrap">
+            <button type="button" class="kebab-btn" id="btnEngineMenu" aria-haspopup="menu" aria-expanded="false" aria-label="Engine actions" title="Engine actions">⋮</button>
+            <div class="kebab-menu hidden" id="engineMenu" role="menu">
+              <button type="button" role="menuitem" id="btnReload">⚡ Reload</button>
+              <button type="button" role="menuitem" id="btnRestart">↻ Restart</button>
+              <button type="button" role="menuitem" class="kebab-danger" id="btnStop">■ Stop</button>
+            </div>
+          </div>
+          <button type="button" class="small ghost" data-open-activity="all">View all ›</button>
+        </div>
+        <div id="activityMini" class="mini-list"><div class="empty">Waiting for traffic…</div></div>
+      </div>
+    </section>
+
+    <!-- ======================================================= domain lists -->
+    <section class="view hidden" id="view-lists">
+      <div class="view-head">
+        <h2>Domain Filter Lists</h2>
+      </div>
+      <div class="tiles hidden">
+        <div class="tile"><div class="num" id="listCount">0</div><div class="lbl">Filter Lists</div></div>
+        <div class="tile"><div class="num" id="listEntries">0</div><div class="lbl">Total Domains</div></div>
+        <div class="tile"><div class="num" id="listDupes">0</div><div class="lbl">Cross-List Duplicates</div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>New List</h3></div>
+        <form id="listCreateForm" class="row">
+          <label for="newListName" class="sr-only">New list name</label>
+          <input id="newListName" type="text" placeholder="List name (e.g. USA-Sites or Social-Block)" required maxlength="64" style="flex:1; min-width:180px">
+          <button class="primary" type="submit">Create List</button>
+        </form>
+        <div id="listCreateErr" class="err" role="alert" aria-live="assertive"></div>
+      </div>
+      <div id="listPicker" class="list" aria-label="Domain lists"></div>
+      <div id="listDetail" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3 id="detailName">—</h3>
+            <span class="badge" id="detailBadge">0 domains</span>
+            <div class="spacer"></div>
+            <button type="button" class="small ghost" id="btnRenameList">Rename</button>
+            <a class="small ghost" id="exportTxt" style="text-decoration:none; display:inline-flex; align-items:center" href="#">Export TXT</a>
+            <a class="small ghost" id="exportCsv" style="text-decoration:none; display:inline-flex; align-items:center" href="#">Export CSV</a>
+            <button type="button" class="small danger" id="btnDeleteList">Delete</button>
+          </div>
+          <div class="note" id="detailRefs"></div>
+          <form id="renameListForm" class="rename-form hidden">
+            <label for="renameListName">New list name</label>
+            <div class="row">
+              <input id="renameListName" type="text" required maxlength="64">
+              <button type="submit" class="primary">Save name</button>
+              <button type="button" class="ghost" id="renameListCancel">Cancel</button>
+            </div>
+            <div id="renameListErr" class="err" role="alert" aria-live="assertive"></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Bulk Add Domains, Wildcards &amp; CIDRs</h3></div>
+          <label for="bulkInput" class="sr-only">Domains or URLs to add</label>
+          <textarea id="bulkInput" rows="4" placeholder="Paste domains, wildcards, or URLs here..."></textarea>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="primary" id="btnBulkCheck">Check Duplicates</button>
+            <button type="button" class="ghost" id="btnBulkImport">+ Add Domains &amp; Reload</button>
+            <button type="button" class="ghost" id="btnRegenPac">Regenerate PAC</button>
+          </div>
+          <div class="hint" id="bulkHint"></div>
+          <div id="bulkReport" class="report hidden"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Domains in <span id="pageListName">this list</span></h3>
+            <div class="spacer"></div>
+            <label for="listSearch" class="sr-only">Search domains</label>
+            <input id="listSearch" type="text" placeholder="Search domains…" style="max-width:220px">
+          </div>
+          <div id="entriesList" class="entries"></div>
+          <div class="row" style="margin-top:10px; justify-content:space-between">
+            <button type="button" class="small" id="prevPage">← Previous</button>
+            <span class="muted" id="pageInfo">Page 1</span>
+            <button type="button" class="small" id="nextPage">Next →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= web filters -->
+    <section class="view hidden" id="view-filters">
+      <div class="view-head">
+        <h2>Filters</h2>
+      </div>
+      <div class="filters-toolbar">
+        <button type="button" class="primary" id="btnAddFilter">+ Add Web Filter</button>
+        <div class="spacer"></div>
+        <span class="muted deck-label">Cards</span>
+        <div class="deck-picker" id="filterDeckPicker" role="group" aria-label="How many filter cards to show at once">
+          <button type="button" data-deck="8" title="3 per row - default">8</button>
+          <button type="button" data-deck="16" title="4 per row">16</button>
+        </div>
+        <button type="button" class="ghost" id="btnReloadFilters">↻ Reload Engine</button>
+      </div>
+      <div id="filtersList" class="card-deck filter-deck" data-deck="8"></div>
+
+      
+      <div class="err" id="filtersErr" role="alert" aria-live="assertive"></div>
+    </section>
+
+    <!-- ========================================================= accounts -->
+    <section class="view hidden" id="view-accounts">
+      <div class="view-head">
+        <h2>Accounts</h2>
+      </div>
+      <div class="filters-toolbar">
+        <button type="button" class="primary" id="btnAddAccount">+ Add Account / Subnet Rule</button>
+        <div class="spacer"></div>
+        <span class="muted deck-label">Cards</span>
+        <div class="deck-picker" id="accountDeckPicker" role="group" aria-label="How many account cards to show at once">
+          <button type="button" data-deck="8" title="3 per row - default">8</button>
+          <button type="button" data-deck="16" title="4 per row">16</button>
+        </div>
+        <button type="button" class="ghost" id="btnReloadAccounts">↻ Reload Engine</button>
+      </div>
+      <div id="accountsList" class="card-deck account-deck" data-deck="8"></div>
+      <div class="err" id="accountsErr" role="alert" aria-live="assertive"></div>
+    </section>
+
+    <!-- ========================================================= network & gateways -->
+    <section class="view hidden" id="view-network">
+      <div class="view-head">
+        <h2>Gateways &amp; Network Routing</h2>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Outgoing Gateways</h3>
+          <div class="spacer"></div>
+          <button type="button" class="primary small" id="btnAddGateway">+ Add Outgoing Gateway</button>
+          <button type="button" class="small ghost" id="btnRefreshAdapters">↻ Rescan NICs</button>
+        </div>
+        <div class="row" style="margin-bottom:12px">
+          <label for="netDefaultGateway" class="muted">Default Outgoing Gateway:</label>
+          <select id="netDefaultGateway" style="max-width:340px"><option value="0">System Default Routing Table</option></select>
+          <button type="button" class="small ghost" id="btnSaveDefaultGateway">Set Default</button>
+        </div>
+        <div id="gatewaysList" class="list"></div>
+
+        <details class="section hidden" id="gatewayEditor" style="margin-top:16px">
+          <summary id="gatewayEditorTitle">Add Outgoing Gateway</summary>
+          <div class="body">
+            <form id="gatewayForm">
+              <input type="hidden" id="gwId">
+              <div class="kv-grid">
+                <div class="kv">
+                  <label class="k" for="gwName">Gateway Name</label>
+                  <input id="gwName" type="text" placeholder="e.g. WAN-2 Fiber, USA Proxy 10.2, or India Gateway" required maxlength="80">
+                </div>
+                <div class="kv">
+                  <label class="k" for="gwType">Gateway Mode</label>
+                  <select id="gwType">
+                    <option value="direct">Local Network Adapter / Multi-WAN NIC (Direct Bind + IP_UNICAST_IF)</option>
+                    <option value="http">Upstream HTTP / HTTPS CONNECT Proxy Gateway (e.g. 192.168.10.2:8080)</option>
+                    <option value="socks5">Upstream SOCKS5 Proxy Gateway (e.g. 192.168.10.3:1080)</option>
+                  </select>
+                </div>
+                <div class="kv" id="gwAdapterBox">
+                  <label class="k" for="gwAdapterSelect">Quick Fill from Local Windows NIC</label>
+                  <select id="gwAdapterSelect"><option value="">— Select detected adapter —</option></select>
+                </div>
+                <div class="kv" id="gwBindIpBox">
+                  <label class="k" for="gwBindIp">Local Source Bind IP</label>
+                  <input id="gwBindIp" type="text" placeholder="e.g. 192.168.10.15 (local NIC IP)">
+                  <span class="muted hidden" id="gwBindIpHint"></span>
+                </div>
+                <div class="kv" id="gwIfIndexBox">
+                  <label class="k" for="gwIfIndex">Windows Interface Index (Optional)</label>
+                  <input id="gwIfIndex" type="number" min="0" max="65535" placeholder="0 (auto)">
+                </div>
+                <div class="kv hidden" id="gwUpstreamBox">
+                  <label class="k" for="gwUpstreamAddr">Upstream Proxy Address (Host:Port)</label>
+                  <input id="gwUpstreamAddr" type="text" placeholder="e.g. 192.168.10.2:8080">
+                </div>
+                <div class="kv hidden" id="gwUserBox">
+                  <label class="k" for="gwUsername">Upstream Username (Optional)</label>
+                  <input id="gwUsername" type="text" placeholder="Leave blank if unauthenticated" autocomplete="off">
+                </div>
+                <div class="kv hidden" id="gwPassBox">
+                  <label class="k" for="gwPassword">Upstream Password (Optional)</label>
+                  <input id="gwPassword" type="password" placeholder="Leave blank to keep/none" autocomplete="new-password">
+                </div>
+                <div class="kv">
+                  <label class="k" for="gwPriority">Split-Route Priority (1 = highest)</label>
+                  <input id="gwPriority" type="number" min="1" max="10000" value="100">
+                </div>
+                <div class="kv">
+                  <span class="k">Gateway Options</span>
+                  <div class="stack" style="gap:6px">
+                    <label class="switch"><input id="gwEnabled" type="checkbox" checked><span class="switch-text">Gateway Enabled</span></label>
+                    <label class="switch"><input id="gwFailover" type="checkbox"><span class="switch-text">Failover to Direct if gateway fails</span></label>
+                    <label class="switch"><input id="gwSetDefault" type="checkbox"><span class="switch-text">Set as Default Outgoing Gateway</span></label>
+                  </div>
+                </div>
+                <div class="kv wide">
+                  <label class="k" for="gwDomains">Auto-Route Specific Domains / Wildcards via This Gateway (Optional)</label>
+                  <textarea id="gwDomains" rows="2" placeholder="e.g. *.gov.in&#10;echallan.oscop.in"></textarea>
+                </div>
+              </div>
+              <div class="kv" style="margin-top:10px">
+                <span class="k" id="gwListsLabel">Auto-Route Domain Lists (Optional)</span>
+                <div id="gwListPicker" class="chips" role="group" aria-labelledby="gwListsLabel"></div>
+              </div>
+              <div class="row" style="margin-top:16px">
+                <button class="primary" type="submit" id="gwSaveBtn">Save Gateway &amp; Reload</button>
+                <button class="ghost" type="button" id="gwCancelBtn">Cancel</button>
+              </div>
+              <div class="err" id="gwFormErr" role="alert" aria-live="assertive"></div>
+            </form>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Windows Firewall &amp; Detected Network Adapters</h3>
+          <div class="spacer"></div>
+          <span class="badge" id="firewallBadge">Checking firewall…</span>
+          <button type="button" class="small ghost" id="btnAllowFirewall">Allow LAN Inbound (All Profiles)</button>
+        </div>
+        <div id="adaptersList" class="stack"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Egress Pools</h3>
+          <div class="spacer"></div>
+          <button type="button" class="primary small" id="btnAddPool">+ Add Egress Pool</button>
+        </div>
+        <p class="muted">Spread traffic across several adapters. Sticky keeps a client on one member; round-robin rotates by weight.</p>
+        <div id="poolsList" class="list"></div>
+
+        <details class="section hidden" id="poolEditor" style="margin-top:16px">
+          <summary id="poolEditorTitle">Add Egress Pool</summary>
+          <div class="body">
+            <form id="poolForm">
+              <input type="hidden" id="poolId">
+              <div class="kv-grid">
+                <div class="kv">
+                  <label class="k" for="poolName">Pool Name</label>
+                  <input id="poolName" type="text" placeholder="e.g. VPN-USA Pool" required maxlength="80">
+                </div>
+                <div class="kv">
+                  <span class="k">Distribution Strategy</span>
+                  <label class="switch"><input id="poolStrategySticky" type="radio" name="poolStrategy" value="sticky" checked><span class="switch-text">Sticky — one client session always uses the same member</span></label>
+                  <label class="switch"><input id="poolStrategyRoundRobin" type="radio" name="poolStrategy" value="round-robin"><span class="switch-text">Round-robin — connections step through the members in order</span></label>
+                </div>
+                <div class="kv">
+                  <span class="k">Status</span>
+                  <label class="switch"><input id="poolEnabled" type="checkbox" checked><span class="switch-text">Pool Enabled</span></label>
+                </div>
+                <div class="kv wide">
+                  <span class="k" id="poolMembersLabel">Pool Members — adapter, bind IP and weight</span>
+                  <div id="poolMembers" class="pool-members" role="group" aria-labelledby="poolMembersLabel"></div>
+                  <div class="row" style="margin-top:8px">
+                    <button type="button" class="small secondary" id="btnAddPoolMember">+ Add Member</button>
+                    <span class="muted">Weight is relative: 2 takes twice as many connections as 1. Add at least one member.</span>
+                  </div>
+                </div>
+              </div>
+              <div class="row" style="margin-top:16px">
+                <button class="primary" type="submit" id="poolSaveBtn">Save Egress Pool &amp; Reload</button>
+                <button class="ghost" type="button" id="poolCancelBtn">Cancel</button>
+              </div>
+              <div class="err" id="poolFormErr" role="alert" aria-live="assertive"></div>
+            </form>
+          </div>
+        </details>
+        <div class="err" id="poolsErr" role="alert" aria-live="assertive"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Quick Web Filter Local Adapter Mappings</h3>
+          <div class="spacer"></div>
+          <button type="button" class="small ghost" id="btnPreviewAdapters">Preview Changes</button>
+          <button type="button" class="primary small" id="btnApplyAdapters">Apply &amp; Reload Engine</button>
+        </div>
+        <div id="filterMapList" class="stack"></div>
+      </div>
+      <div class="log hidden" id="netLog" role="status" aria-live="polite"></div>
+      <div class="err" id="netErr" role="alert" aria-live="assertive"></div>
+    </section>
+
+    <!-- ======================================================== settings -->
+    <section class="view hidden" id="view-settings">
+      <div class="view-head">
+        <h2>Settings</h2>
+      </div>
+      <form id="engineSettingsForm">
+        <details class="section" open>
+          <summary>Listeners &amp; Ports</summary>
+          <div class="body kv-grid">
+            <div class="kv">
+              <span class="k">HTTP &amp; HTTPS CONNECT Proxy</span>
+              <label class="switch"><input id="setHttpEnabled" type="checkbox" checked><span class="switch-text">Enable HTTP Proxy Listener</span></label>
+              <label for="setHttpListen" class="sr-only">HTTP proxy listener address</label>
+              <input id="setHttpListen" type="text" placeholder="0.0.0.0:8080">
+            </div>
+            <div class="kv">
+              <span class="k">SOCKS5 Proxy</span>
+              <label class="switch"><input id="setSocksEnabled" type="checkbox" checked><span class="switch-text">Enable SOCKS5 Listener</span></label>
+              <label for="setSocksListen" class="sr-only">SOCKS5 proxy listener address</label>
+              <input id="setSocksListen" type="text" placeholder="0.0.0.0:1080">
+            </div>
+            <div class="kv">
+              <span class="k">Loopback Admin API</span>
+              <label for="setAdminListen" class="sr-only">Loopback admin API address</label>
+              <input id="setAdminListen" type="text" placeholder="127.0.0.1:18080">
+            </div>
+          </div>
+        </details>
+
+        <details class="section">
+          <summary>Connection Limits &amp; Timeouts</summary>
+          <div class="body kv-grid">
+            <div class="kv">
+              <label class="k" for="setDialSeconds">Dial Timeout (seconds)</label>
+              <input id="setDialSeconds" type="number" min="3" max="120">
+            </div>
+            <div class="kv">
+              <label class="k" for="setHeaderSeconds">Request Header Timeout (seconds)</label>
+              <input id="setHeaderSeconds" type="number" min="5" max="180">
+            </div>
+            <div class="kv">
+              <label class="k" for="setIdleSeconds">Idle Keep-Alive Timeout (seconds)</label>
+              <input id="setIdleSeconds" type="number" min="30" max="7200">
+            </div>
+            <div class="kv">
+              <label class="k" for="setMaxConns">Max Concurrent Connections</label>
+              <input id="setMaxConns" type="number" min="16" max="65536">
+            </div>
+            <div class="kv">
+              <label class="k" for="setDefaultIp">Default Outgoing Bind IP</label>
+              <input id="setDefaultIp" type="text" placeholder="0.0.0.0 (System default) or local NIC IP">
+            </div>
+            <div class="kv">
+              <span class="k">SSRF &amp; Private Network Policy</span>
+              <label class="switch"><input id="setAllowPrivate" type="checkbox"><span class="switch-text">Allow Private / Intranet Destination IPs</span></label>
+            </div>
+          </div>
+        </details>
+
+        <div class="card">
+          <div class="row">
+            <button class="primary" type="submit" id="engineSettingsSaveBtn">Save Engine Configuration &amp; Hot-Reload</button>
+          </div>
+          <div class="err" id="settingsErr" role="alert" aria-live="assertive"></div>
+        </div>
+      </form>
+
+      <details class="section" id="backupSection">
+        <summary>Backup &amp; restore</summary>
+        <div class="body">
+          <div class="card-head">
+            <div class="spacer"></div>
+            <button type="button" class="small primary" id="btnCreateBackup">+ Create backup</button>
+            <button type="button" class="small ghost" id="btnRefreshBackups">↻ Refresh</button>
+          </div>
+          <div id="backupsList" class="list"></div>
+          <p class="muted">Includes database and configs. Restore replaces the current state.</p>
+        </div>
+      </details>
+
+      <form id="pacSettingsForm" class="card" style="display:none">
+        <div class="card-head"><h3>PAC Proxy Settings</h3></div>
+        <div class="kv-grid">
+          <div class="kv">
+            <label class="k" for="setPacProxyHost">PAC Proxy Host</label>
+            <input id="setPacProxyHost" type="text" placeholder="Proxy server LAN IP used by client browsers">
+          </div>
+          <div class="kv">
+            <label class="k" for="setPacUsaProxy">USA Proxy Route</label>
+            <input id="setPacUsaProxy" type="text" placeholder="PROXY 192.168.10.2:8080">
+          </div>
+          <div class="kv">
+            <label class="k" for="setPacIndiaProxy">India Proxy Route</label>
+            <input id="setPacIndiaProxy" type="text" placeholder="PROXY 192.168.10.15:8080">
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="primary" type="submit" id="pacSettingsSaveBtn">Save PAC Settings</button>
+        </div>
+        <div class="err" id="pacSettingsErr" role="alert" aria-live="assertive"></div>
+      </form>
+
+      <div class="card" style="display:none">
+        <div class="card-head"><h3>Panel Security &amp; Preferences</h3></div>
+        <form id="securityForm">
+          <div class="kv-grid">
+            <div class="kv">
+              <label class="k" for="currentPanelPassword">Current panel password</label>
+              <input id="currentPanelPassword" type="password" required autocomplete="current-password">
+            </div>
+            <div class="kv">
+              <label class="k" for="newPanelPassword">New panel password</label>
+              <input id="newPanelPassword" type="password" required minlength="8" autocomplete="new-password">
+            </div>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="primary" type="submit">Change Password</button>
+            <span class="muted">Minimum 8 characters. Other sessions will be revoked.</span>
+          </div>
+        </form>
+        <div class="err" id="secErr" role="alert" aria-live="assertive"></div>
+      </div>
+    </section>
+
+    <!-- ==================================================== maintenance -->
+    <section class="view hidden" id="view-maintenance">
+      <div class="view-head">
+        <h2>System &amp; Maintenance</h2>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3>Automation &amp; Boot Startup</h3>
+          <div class="spacer"></div>
+          <button type="button" class="small primary" id="btnToggleAutostart">Enable Boot Startup</button>
+        </div>
+        <div class="stack">
+          <label class="switch"><input id="autoRestart" type="checkbox" checked><span class="switch-text">Auto-restart engine on config changes</span></label>
+          <label class="switch"><input id="autoRestartLists" type="checkbox" checked><span class="switch-text">Auto-reload on domain list changes</span></label>
+          <label class="switch"><input id="autoPac" type="checkbox" checked><span class="switch-text">Auto-regenerate proxy.pac</span></label>
+          <label class="switch"><input id="autoWatchdog" type="checkbox" checked><span class="switch-text">Enable Engine Watchdog</span></label>
+        </div>
+      </div>
+
+      <details class="section">
+        <summary>Active Panel Sessions</summary>
+        <div class="body">
+          <div class="card-head">
+            <div class="spacer"></div>
+            <button type="button" class="small ghost" id="btnRevokeOthers">Revoke Other Sessions</button>
+          </div>
+          <div id="sessionsList" class="list"></div>
+        </div>
+      </details>
+
+      <details class="section">
+        <summary>Full Audit Log</summary>
+        <div class="body" id="fullAudit"></div>
+      </details>
+
+      <details class="section">
+        <summary>Panel Log &amp; Engine Stderr</summary>
+        <div class="body">
+          <pre id="fullLog" class="log" style="max-height:280px"></pre>
+        </div>
+      </details>
+    </section>
+
+    <!-- ======================================================== monitor (merged with dashboard) -->
+    <section class="view hidden" id="view-monitor" aria-hidden="true"></section>
+  </main>
+</div>
+
+<dialog id="filterEditor" class="traffic-modal editor-modal" aria-labelledby="filterEditorTitle">
+  <div class="traffic-modal-box">
+    <div class="card-head" style="margin-bottom:10px">
+      <h3 id="filterEditorTitle">Add Web Filter</h3>
+      <div class="spacer"></div>
+      <button type="button" class="small ghost icon-btn" id="filterEditorClose" aria-label="Close dialog">✕</button>
+    </div>
+<form id="filterForm">
+            <input type="hidden" id="filterId">
+            <div class="editor-cards">
+              <div class="ecard ecard-name">
+                <label class="k" for="filterName">Filter name</label>
+                <input id="filterName" type="text" placeholder="e.g. YouTube Only, Office" required maxlength="80">
+              </div>
+              <div class="ecard ecard-allow">
+                <label class="k" for="filterAllowList">Allow sites</label>
+                <div class="add-row">
+                  <input id="filterAllowInput" type="text" placeholder="Paste a URL or domain, e.g. https://mail.google.com/mail" autocomplete="off">
+                  <button type="button" class="secondary" id="btnAddAllowSites">+ Add</button>
+                </div>
+                <textarea id="filterAllowList" rows="8" placeholder="*.google.com&#10;*.youtube.com"></textarea>
+              </div>
+              <div class="ecard ecard-block">
+                <label class="k" for="filterBlockList">Block sites</label>
+                <div class="add-row">
+                  <input id="filterBlockInput" type="text" placeholder="Paste a URL or domain, e.g. facebook.com" autocomplete="off">
+                  <button type="button" class="secondary" id="btnAddBlockSites">+ Add</button>
+                </div>
+                <textarea id="filterBlockList" rows="4" placeholder="ads.example.com&#10;*.facebook.com"></textarea>
+              </div>
+              <div class="ecard ecard-egress ecard-gw">
+                <label class="k" for="filterEgress">Interface / gateway</label>
+                <select id="filterEgress"></select>
+                <span class="muted" id="filterEgressHint"></span>
+              </div>
+            </div>
+            <div class="kv-grid" style="display:none">
+              <div class="kv">
+                <label class="k" for="filterMode">Filter Mode</label>
+                <select id="filterMode">
+                  <option value="allow">Allow-list (Permit only listed sites, block everything else)</option>
+                  <option value="block">Block-list (Permit all internet except blocked sites)</option>
+                  <option value="route">Route only (Send listed sites out the chosen interface; always-blocked entries still deny, everything else is unaffected)</option>
+                </select>
+                <p class="mode-note" id="filterModeNote" role="status" aria-live="polite"></p>
+              </div>
+              <div class="kv wide egress-box">
+                <span class="k">Egress Binding — where this filter&rsquo;s traffic leaves the machine</span>
+                <div class="egress-grid">
+                  <div class="kv">
+                    <label class="k" for="filterAdapterSelect">Network Adapter / VPN Interface</label>
+                    <select id="filterAdapterSelect">
+                      <option value="">— System Default Routing (Office Internet) —</option>
+                    </select>
+                    <span class="muted" id="filterAdapterHint"></span>
+                  </div>
+                  <div class="kv">
+                    <label class="k" for="filterOutgoingIp">Bind Source IP</label>
+                    <select id="filterOutgoingIp">
+                      <option value="0.0.0.0">— Any address on the chosen adapter —</option>
+                    </select>
+                    <span class="muted" id="filterBindIpHint"></span>
+                    <input type="hidden" id="filterInterfaceIndex" value="0">
+                  </div>
+                  <div class="kv">
+                    <label class="k" for="filterGateway">Outgoing Gateway</label>
+                    <select id="filterGateway">
+                      <option value="0">— Default Gateway / Direct (no gateway) —</option>
+                    </select>
+                    <span class="muted" id="filterGatewayHint"></span>
+                  </div>
+                  <div class="kv">
+                    <label class="k" for="filterEgressPool">Egress Pool</label>
+                    <select id="filterEgressPool">
+                      <option value="0">— None (use the single adapter / bind IP above) —</option>
+                    </select>
+                    <span class="muted" id="filterEgressPoolHint"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="kv" style="grid-column: 1 / -1; background: rgba(56, 189, 248, 0.04); border: 1px dashed rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 10px;">
+                <label class="k" for="filterQuickPaste">
+                  <span>✨ Smart Auto-Trim URLs / Multi-Domain Text</span>
+                </label>
+                <textarea id="filterQuickPaste" rows="2" style="width:100%; margin: 6px 0;" placeholder="Paste URLs or domains here..."></textarea>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="small secondary" id="btnImportAsWildcards">+ Auto-Trim & Add as Wildcards (*.domain.com)</button>
+                  <button type="button" class="small secondary" id="btnImportAsDomains">+ Auto-Trim & Add as Exact Domains</button>
+                  <button type="button" class="small secondary" id="btnImportAsCacheDomains" title="Add exact dependent hostnames to the Cache Domains box">+ Add to Cache Domains (exact)</button>
+                  <button type="button" class="small secondary" id="btnImportAsCacheWildcards" title="Add dependent wildcard rules to the Cache Wildcards box">+ Add to Cache Wildcards (*.domain)</button>
+                  <button type="button" class="small ghost" id="btnImportAsBlockedWildcards">+ Add to Always-Blocked</button>
+                  <button type="button" class="small ghost" id="btnCleanFilterDuplicates" title="Scan and remove duplicates across all domain and wildcard boxes">🧹 Remove Duplicates</button>
+                </div>
+              </div>
+              <div class="kv">
+                <label class="k" for="filterDomains" id="filterDomainsLabel">Primary Domains / CIDRs (one per line)</label>
+                <textarea id="filterDomains" rows="3" placeholder="google.com&#10;www.google.com&#10;gstatic.com"></textarea>
+                <span class="muted hidden" id="filterDomainsHint"></span>
+              </div>
+              <div class="kv">
+                <label class="k" for="filterWildcards">Primary Wildcards (one per line)</label>
+                <textarea id="filterWildcards" rows="3" placeholder="*.google.com&#10;*.youtube.com"></textarea>
+              </div>
+              <div class="kv" style="grid-column: 1 / -1; background: rgba(34, 197, 94, 0.04); border: 1px dashed rgba(34, 197, 94, 0.3); border-radius: 6px; padding: 10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                  <label class="k" for="filterCacheDomains" style="margin:0;">
+                    <span>⚡ Smart Dependent Domain Lease (Burst + Sliding Session)</span>
+                  </label>
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div style="display:flex; align-items:center; gap:4px;">
+                      <label for="filterCacheBurstTTL" class="k" style="margin:0; font-size:12px;">Discovery Burst:</label>
+                      <input type="number" id="filterCacheBurstTTL" min="5" max="300" value="15" style="width:62px; padding:4px 6px; text-align:center;">
+                      <span class="muted" style="font-size:12px;">sec</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                      <label for="filterCacheTTL" class="k" style="margin:0; font-size:12px;" title="How long one discovered dependent domain stays leased after a hit">Lease TTL:</label>
+                      <input type="number" id="filterCacheTTL" min="5" max="86400" value="60" style="width:62px; padding:4px 6px; text-align:center;">
+                      <span class="muted" style="font-size:12px;">sec</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                      <label for="filterCacheSessionMin" class="k" style="margin:0; font-size:12px;">Session Hold:</label>
+                      <input type="number" id="filterCacheSessionMin" min="1" max="1440" value="30" style="width:62px; padding:4px 6px; text-align:center;">
+                      <span class="muted" style="font-size:12px;">min</span>
+                    </div>
+                  </div>
+                </div>
+                <label class="k" for="filterCacheDomains" style="margin:6px 0 0;">Cache Domains — exact hostnames only</label>
+                <textarea id="filterCacheDomains" rows="2" placeholder="Optional dependent hosts (e.g. cdnst.net, ziffstatic.com)" style="width:100%;"></textarea>
+                <label class="k" for="filterCacheWildcards" style="margin:6px 0 0;">Cache Wildcards — <span class="mono">*.</span> prefixes only</label>
+                <textarea id="filterCacheWildcards" rows="2" placeholder="Optional dependent wildcards (e.g. *.cdnst.net, *.ziffstatic.com)" style="width:100%;"></textarea>
+                <span class="muted" style="font-size:11px;">These two boxes save to two separate settings: the box above stores exact hostnames, the one below stores wildcards. Nothing here is copied into the allowed or always-blocked lists.</span>
+                <div style="margin-top:6px; display:flex; align-items:center; gap:8px;">
+                  <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer; font-size:12px; font-weight:600; color:var(--text, #cbd5e1);">
+                    <input type="checkbox" id="filterAutoLease" checked style="width:auto; cursor:pointer;">
+                    <span>⚡ Smart Auto-Learn Dependent CDNs (Learn assets during burst &amp; keep in RAM across sliding session)</span>
+                  </label>
+                </div>
+                <span class="muted" style="font-size:11px;">Opens a short discovery burst on every primary page load or HTTP/2 click, then leases every host that page requests (Google Images needs <span class="mono">*.gstatic.com</span> for its thumbnails) and keeps it in RAM so idle reading &amp; scrolling never break. The cache boxes above are optional pre-declarations that also allow a CDN before any page load; block lists always win.</span>
+              </div>
+              <div class="kv">
+                <label class="k" for="filterBlockedDomains">Always-Blocked Domains (Exceptions)</label>
+                <textarea id="filterBlockedDomains" rows="3" placeholder="mail.google.com&#10;ads.youtube.com"></textarea>
+              </div>
+              <div class="kv">
+                <label class="k" for="filterBlockedWildcards">Always-Blocked Wildcards</label>
+                <textarea id="filterBlockedWildcards" rows="3" placeholder="*.facebook.com&#10;*.tiktok.com"></textarea>
+                <span class="muted" style="font-size:11px;">Blocked entries deny in every mode, including Route only, so a routing filter can still forbid specific sites.</span>
+              </div>
+            </div>
+            <div class="kv" style="display:none">
+              <span class="k" id="filterListsLabel">Linked Domain Lists</span>
+              <div id="filterListPicker" class="chips" role="group" aria-labelledby="filterListsLabel"></div>
+            </div>
+            <div class="kv" style="display:none">
+              <span class="k" id="filterBlockListsLabel">Always-Blocked Lists</span>
+              <div id="filterBlockListPicker" class="chips" role="group" aria-labelledby="filterBlockListsLabel"></div>
+            </div>
+            <div class="row modal-actions" style="margin-top:16px">
+              <button class="primary" type="submit" id="filterSaveBtn">Save Web Filter</button>
+              <button class="ghost" type="button" id="filterCancelBtn">Cancel</button>
+            </div>
+            <div class="err" id="filterFormErr" role="alert" aria-live="assertive"></div>
+          </form>
+    <div class="log hidden" id="filterLog" role="status" aria-live="polite"></div>
+  </div>
+</dialog>
+
+<dialog id="accountEditor" class="traffic-modal editor-modal" aria-labelledby="accountEditorTitle">
+  <div class="traffic-modal-box">
+    <div class="card-head" style="margin-bottom:12px">
+      <h3 id="accountEditorTitle">Add Proxy Account</h3>
+      <div class="spacer"></div>
+      <button type="button" class="small ghost icon-btn" id="accountEditorClose" aria-label="Close dialog">✕</button>
+    </div>
+<form id="accountForm">
+            <input type="hidden" id="accountId">
+            <div class="editor-cards">
+              <div class="ecard">
+                <span class="k">Account</span>
+                <div class="field-row">
+                  <div class="kv">
+                    <label class="fl" for="accountUsername">Name</label>
+                    <input id="accountUsername" type="text" placeholder="e.g. Floor-1 Subnet, Reception PC, or alice" required maxlength="80">
+                  </div>
+                  <div class="kv">
+                    <label class="fl" for="accountPassword">Password</label>
+                    <input id="accountPassword" type="password" placeholder="Optional — IP / CIDR auth needs no password" autocomplete="new-password" aria-describedby="passHint">
+                    <span class="muted" id="passHint"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="ecard">
+                <label class="k" for="accountNetworks">Client networks / IPs</label>
+                <textarea id="accountNetworks" rows="3" placeholder="192.168.10.0/24&#10;10.0.0.0/8&#10;127.0.0.1"></textarea>
+              </div>
+              <div class="ecard">
+                <span class="k" id="accountFiltersLabel">Status &amp; filters</span>
+                <label class="switch"><input id="accountEnabled" type="checkbox" checked><span class="switch-text">Account enabled</span></label>
+                <label class="switch" style="display:none"><input id="accountAllowHttp" type="checkbox" checked><span class="switch-text">Allow HTTP / HTTPS CONNECT</span></label>
+                <label class="switch" style="display:none"><input id="accountAllowSocks" type="checkbox" checked><span class="switch-text">Allow SOCKS5 (RFC 1928/1929)</span></label>
+                <div id="accountFilterPicker" class="chips" role="group" aria-labelledby="accountFiltersLabel"></div>
+                <select id="accountFilter" class="hidden"><option value="0">— No Filter —</option></select>
+              </div>
+              <div class="ecard" style="display:none">
+                <label class="k" for="accountIpLow">Legacy IP Range Low (Optional)</label>
+                <input id="accountIpLow" type="text" placeholder="e.g. 192.168.10.1 or blank">
+                <label class="k" for="accountIpHigh">Legacy IP Range High (Optional)</label>
+                <input id="accountIpHigh" type="text" placeholder="e.g. 192.168.10.254 or blank">
+              </div>
+              <div class="ecard ecard-span-all" style="display:none">
+                <span class="k">Egress Binding — where this account&rsquo;s traffic leaves the machine</span>
+                <div class="egress-grid">
+                  <div class="kv">
+                    <label class="k" for="accountAdapterSelect">Network Adapter / VPN Interface</label>
+                    <select id="accountAdapterSelect">
+                      <option value="">— System Default Routing (Office Internet) —</option>
+                    </select>
+                    <span class="muted" id="accountAdapterHint"></span>
+                  </div>
+                  <div class="kv">
+                    <label class="k" for="accountOutgoingIp">Bind Source IP</label>
+                    <select id="accountOutgoingIp">
+                      <option value="0.0.0.0">— Any address on the chosen adapter —</option>
+                    </select>
+                    <span class="muted" id="accountBindIpHint"></span>
+                  </div>
+                  <div class="kv">
+                    <label class="k" for="accountGateway">Outgoing Gateway</label>
+                    <select id="accountGateway">
+                      <option value="0">— Inherit from Web Filter / Default —</option>
+                    </select>
+                    <span class="muted" id="accountGatewayHint"></span>
+                  </div>
+                  <div class="kv">
+                    <label class="k" for="accountEgressPool">Egress Pool</label>
+                    <select id="accountEgressPool">
+                      <option value="0">— None (use the single adapter / bind IP above) —</option>
+                    </select>
+                    <span class="muted" id="accountEgressPoolHint"></span>
+                  </div>
+                </div>
+                <span class="muted">Traffic leaves through the adapter / IP chosen here.</span>
+              </div>
+              <div class="ecard" style="display:none">
+                <label class="k" for="accountPorts">Allowed Destination Ports</label>
+                <label class="switch"><input id="accountAllPorts" type="checkbox"><span class="switch-text">All destination ports (unrestricted)</span></label>
+                <input id="accountPorts" type="text" placeholder="80,443,8080,8443" value="80,443,8080,8443">
+              </div>
+            </div>
+            <div class="row modal-actions" style="margin-top:12px">
+              <button class="primary" type="submit" id="accountSaveBtn">Save Account</button>
+              <button class="ghost" type="button" id="accountCancelBtn">Cancel</button>
+            </div>
+            <div class="err" id="accountFormErr" role="alert" aria-live="assertive"></div>
+          </form>
+    <div class="log hidden" id="accountLog" role="status" aria-live="polite"></div>
+  </div>
+</dialog>
+
+<dialog id="activityModal" class="traffic-modal activity-modal" aria-labelledby="activityModalTitle">
+  <div class="traffic-modal-box">
+    <div class="card-head" style="margin-bottom:10px">
+      <h3 id="activityModalTitle">Activity</h3>
+      <div class="spacer"></div>
+      <button type="button" class="small ghost icon-btn" id="btnMonitorPause" title="Pause / resume">⏸ Pause</button>
+      <button type="button" class="small ghost icon-btn" id="btnMonitorExport" title="Export CSV">⬇</button>
+      <button type="button" class="small ghost icon-btn" id="btnMonitorClear" title="Clear">🗑</button>
+      <button type="button" class="small ghost icon-btn" id="activityModalClose" aria-label="Close dialog">✕</button>
+    </div>
+    <div class="mon-tabs" role="tablist" aria-label="Filter live connections">
+      <button type="button" class="mon-tab active" data-mon-filter="all">All <span id="monCountAll">0</span></button>
+      <button type="button" class="mon-tab" data-mon-filter="active">Active <span id="monCountActive">0</span></button>
+      <button type="button" class="mon-tab" data-mon-filter="allowed">Allowed <span id="monCountAllowed">0</span></button>
+      <button type="button" class="mon-tab" data-mon-filter="blocked">Blocked <span id="monCountBlocked">0</span></button>
+      <button type="button" class="mon-tab" data-mon-filter="failed">Errors <span id="monCountFailed">0</span></button>
+    </div>
+    <label for="monitorSearch" class="sr-only">Search traffic</label>
+    <input id="monitorSearch" class="mon-search" type="text" placeholder="Search IP or domain…">
+    <select id="monitorInterval" hidden><option value="3000" selected>3s</option></select>
+    <div class="traffic-cards-wrap activity-scroll">
+      <div id="activityTable" class="traffic-card-list" role="feed" aria-label="Live proxy traffic cards">
+        <div class="empty">Waiting for live proxy traffic…</div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="trafficModal" class="traffic-modal" aria-labelledby="trafficModalTitle">
+  <div class="traffic-modal-box">
+    <div class="card-head" style="margin-bottom:12px">
+      <h3 id="trafficModalTitle">Traffic Inspector</h3>
+      <div class="spacer"></div>
+      <button type="button" class="small ghost icon-btn" id="trafficModalClose" aria-label="Close dialog">✕</button>
+    </div>
+    <div id="trafficModalBody" class="stack" style="gap:10px;"></div>
+    <div class="row" id="trafficModalActions" style="justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:16px; border-top:1px solid var(--line); padding-top:12px;"></div>
+  </div>
+</dialog>
+
+<dialog id="quickRuleModal" class="traffic-modal" aria-labelledby="quickRuleTitle">
+  <div class="traffic-modal-box" style="max-width:520px">
+    <div class="card-head" style="margin-bottom:12px">
+      <h3 id="quickRuleTitle">Allow blocked site</h3>
+      <div class="spacer"></div>
+      <button type="button" class="small ghost icon-btn" id="quickRuleClose" aria-label="Close dialog">✕</button>
+    </div>
+    <div class="stack" style="gap:10px">
+      <p style="margin:0"><span id="quickRuleVerb">Allow</span> <strong id="quickRuleHost" class="mono"></strong></p>
+      <label class="k" for="quickRuleFilter" id="quickRuleLabel">Web filter</label>
+      <select id="quickRuleFilter"></select>
+      <p class="muted" id="quickRuleNote" style="margin:0; font-size:12px"></p>
+    </div>
+    <div class="row" style="justify-content:flex-end; gap:8px; margin-top:16px; border-top:1px solid var(--line); padding-top:12px">
+      <button type="button" class="ghost" id="quickRuleCancel">Cancel</button>
+      <button type="button" class="primary" id="quickRuleApply">Allow</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast hidden" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

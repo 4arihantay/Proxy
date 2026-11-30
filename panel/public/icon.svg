@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ATProxy">
+  <rect width="512" height="512" rx="108" fill="#0b1319"/>
+  <rect x="24" y="24" width="464" height="464" rx="90" fill="none" stroke="#1f3b4d" stroke-width="8"/>
+  <text x="256" y="300" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="190" font-weight="700" fill="#4cc2ff">AT</text>
+  <text x="256" y="372" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="52" letter-spacing="6" fill="#7d94a3">PROXY</text>
+</svg>

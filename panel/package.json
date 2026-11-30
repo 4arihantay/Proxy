@@ -1,0 +1,14 @@
+{
+  "name": "atproxy",
+  "version": "4.3.0",
+  "private": true,
+  "description": "ATProxy 4.0 - owned Go proxy engine with zero-dependency SQLite web control panel",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

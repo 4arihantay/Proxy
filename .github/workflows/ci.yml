@@ -1,0 +1,248 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      signed_release:
+        description: Validate a signed release (requires protected signing secrets)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  installer-validation:
+    name: Installer validation (${{ matrix.label }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shell: powershell
+            label: Windows PowerShell 5.1
+          - shell: pwsh
+            label: pwsh
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Parse scripts and run dependency-free validation
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./installer/tests/validate.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Installer validation exited with $LASTEXITCODE." }
+
+  panel-tests:
+    name: Panel tests (Node ${{ matrix.node }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.13', '22', '24', current]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Run panel tests
+        working-directory: panel
+        run: node --test test/
+
+  engine-tests:
+    name: Engine tests (Go ${{ matrix.go }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.23', stable]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Run engine tests
+        working-directory: engine
+        run: go test -v ./...
+
+  engine-race:
+    name: Engine race detector
+    # The DNS cache, pool failover, and health counters are concurrency-heavy;
+    # race builds need cgo, which the Windows runners lack, so gate on Linux
+    # where every platform-neutral engine test also runs.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Run engine tests with race detector
+        working-directory: engine
+        run: go test -race -v ./...
+
+  windows-build:
+    name: Full Node + ZIP development build
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build complete unsigned non-release artifacts
+        shell: pwsh
+        run: ./installer/build.ps1 -OutputDir ./installer/dist
+      - name: Validate setup ZIP manifest Sites PAC and checksums
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./installer/tests/artifact.ps1 -OutputDir ./installer/dist
+          if ($LASTEXITCODE -ne 0) { throw "Artifact validation exited with $LASTEXITCODE." }
+      - name: Require and upload built artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ATProxy-windows-development
+          path: |
+            installer/dist/ATProxy-Setup.exe
+            installer/dist/ATProxy-Portable.zip
+            installer/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  signed-release-validation:
+    name: Protected signed release validation
+    # Manual opt-in only. Configure required reviewers/deployment rules on this
+    # environment; the signing step fails closed unless every secret is present.
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_release
+    runs-on: windows-latest
+    environment: release-signing
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # Keep this exact version aligned with ATPROXY_NODE_SHA256. A floating
+          # major version silently invalidates the trusted release hash.
+          node-version: '24.22.1'
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Require signing secrets and build signed release
+        shell: pwsh
+        env:
+          ATPROXY_SIGNING_CERTIFICATE_BASE64: ${{ secrets.ATPROXY_SIGNING_CERTIFICATE_BASE64 }}
+          ATPROXY_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.ATPROXY_SIGNING_CERTIFICATE_PASSWORD }}
+          ATPROXY_SIGNING_THUMBPRINT: ${{ secrets.ATPROXY_SIGNING_THUMBPRINT }}
+          ATPROXY_NODE_SHA256: ${{ secrets.ATPROXY_NODE_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('ATPROXY_SIGNING_CERTIFICATE_BASE64', 'ATPROXY_SIGNING_CERTIFICATE_PASSWORD', 'ATPROXY_SIGNING_THUMBPRINT', 'ATPROXY_NODE_SHA256')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Required signing input was not supplied: $name"
+            }
+          }
+          if ($env:ATPROXY_SIGNING_THUMBPRINT -notmatch '^[0-9a-fA-F]{40}$') { throw 'The supplied signing thumbprint is invalid.' }
+          if ($env:ATPROXY_NODE_SHA256 -notmatch '^[0-9a-fA-F]{64}$') { throw 'The supplied trusted Node SHA-256 is invalid.' }
+
+          $certificatePath = Join-Path $env:RUNNER_TEMP ('atproxy-signing-' + [Guid]::NewGuid().ToString('N') + '.pfx')
+          $certificate = $null
+          try {
+            [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:ATPROXY_SIGNING_CERTIFICATE_BASE64))
+            $password = ConvertTo-SecureString $env:ATPROXY_SIGNING_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $certificate = Import-PfxCertificate -FilePath $certificatePath -CertStoreLocation Cert:\CurrentUser\My -Password $password
+            $password = $null
+            if ($certificate.Thumbprint -ine $env:ATPROXY_SIGNING_THUMBPRINT) { throw 'The imported signing certificate does not match the supplied thumbprint.' }
+
+            $signTool = Get-Command signtool.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $signTool) {
+              $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+              if (Test-Path -LiteralPath $kitsBin) {
+                $signTool = @(Get-ChildItem -LiteralPath $kitsBin -Filter signtool.exe -File -Recurse -ErrorAction SilentlyContinue |
+                  Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+                  Sort-Object FullName -Descending | Select-Object -First 1)
+              }
+            }
+            if (-not $signTool) { throw 'SignTool was not found on the Windows runner.' }
+            $signToolPath = if ($signTool.Source) { $signTool.Source } else { $signTool.FullName }
+            $buildArguments = @{
+              OutputDir = './installer/dist'
+              Release = $true
+              SignTool = (Resolve-Path -LiteralPath $signToolPath).Path
+              Thumbprint = $certificate.Thumbprint
+              NodeSha256 = $env:ATPROXY_NODE_SHA256
+            }
+            & ./installer/build.ps1 @buildArguments
+          } finally {
+            if (Test-Path -LiteralPath $certificatePath) { Remove-Item -LiteralPath $certificatePath -Force -ErrorAction SilentlyContinue }
+            if ($certificate) {
+              Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $certificate.Thumbprint) -DeleteKey -Force -ErrorAction SilentlyContinue
+            }
+          }
+      - name: Validate signed setup ZIP timestamps and checksums
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./installer/tests/artifact.ps1 -OutputDir ./installer/dist -Release
+          if ($LASTEXITCODE -ne 0) { throw "Signed artifact validation exited with $LASTEXITCODE." }
+      - name: Require and upload signed release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ATProxy-windows-signed-release
+          path: |
+            installer/dist/ATProxy-Setup.exe
+            installer/dist/ATProxy-Portable.zip
+            installer/dist/ATProxy-Portable.release.ps1
+            installer/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  installer-lifecycle-vm:
+    name: Disposable VM state upgrade rollback firewall uninstall
+    # Manual only: this job intentionally registers a real task/firewall rules
+    # and must run only on a clean, elevated, disposable Windows self-hosted VM.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, Windows, disposable]
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build lifecycle artifacts
+        shell: pwsh
+        run: ./installer/build.ps1 -OutputDir ./installer/dist
+      - name: Exercise quiet bootstrap state upgrade rollback firewall and uninstall
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./installer/tests/lifecycle.ps1 `
+            -SetupPath (Join-Path $PWD 'installer/dist/ATProxy-Setup.exe') `
+            -PortableZip (Join-Path $PWD 'installer/dist/ATProxy-Portable.zip')
+          if ($LASTEXITCODE -ne 0) { throw "Lifecycle validation exited with $LASTEXITCODE." }

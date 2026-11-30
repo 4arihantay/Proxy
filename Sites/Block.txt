@@ -1,0 +1,1 @@
+login.yahoo.com;mail.google.com;accounts.google.com;download.autodesk.com;genuine-software2.autodesk.com;*.splunkcloud.com;

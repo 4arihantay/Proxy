@@ -1,0 +1,62 @@
+# Runtime configuration and generated panel state (canonical Sites source is retained)
+/panel/panel.config.json
+/panel/panel.config.json.tmp-*
+/panel/engine.config.json
+/panel/engine.config.json.tmp-*
+/panel/Sites/
+panel/data/
+panel/.testdata/
+panel/test/tmp/
+**/.atproxy-owner.json
+**/INITIAL-PASSWORD.txt
+*.log
+*.log.*
+
+# Generated installer staging, payloads, setup/ZIP artifacts, and VM test state
+installer/build/
+installer/dist/
+installer/.extract/
+installer/.testinstall/
+installer/tests/.tmp/
+installer/tests/TestResults/
+
+# Local scratch: smoke tests and Go build caches kept inside the working copy
+/.smoke-tmp/
+/.gocache/
+/.gopath/
+/.gotmp/
+
+# Native build output
+atproxy-engine.exe
+atproxy-engine
+*.test.exe
+
+# Signing keys, keystores, and local secret material
+*.pfx
+*.p12
+*.pem
+*.key
+*.pvk
+*.snk
+*.jks
+*.keystore
+.env
+.env.*
+signing/
+secrets/
+
+# Canonical source Sites files remain versioned.
+!/Sites/*.txt
+!/Sites/Generate-ProxyPac.ps1
+!/Sites/proxy.pac
+
+# Local agent/tool scratch and chat attachments
+/.freebuff/
+/.ccode/
+/.serena/
+/.cloud-attachments/
+/.tmp-cfg.js
+/.tmp-chk.js
+
+# Sandbox harness output (contains a generated admin token)
+/sandbox-verify/engine.config.json
